@@ -4,6 +4,8 @@
   packages = with pkgs; [
     git
     nodejs_24
+    just
+    stdenv.cc.cc.lib
   ];
   languages.javascript = {
     enable = true;
