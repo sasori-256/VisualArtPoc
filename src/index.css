@@ -28,6 +28,48 @@ body {
   touch-action: none;
 }
 
+.p5-host {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+}
+
+.p5-host canvas {
+  display: block;
+}
+
+.stars-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  width: 100vw;
+  height: 100svh;
+  pointer-events: none;
+}
+
+.ink-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: transparent;
+}
+
+.ink-overlay canvas {
+  display: block;
+  background: transparent;
+}
+
+.stage-msg {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #9fbecb;
+  font-size: 15px;
+  text-align: center;
+  padding: 0 24px;
+}
+
 .mode-toggle {
   position: absolute;
   top: 16px;
