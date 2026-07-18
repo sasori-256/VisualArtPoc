@@ -48,6 +48,7 @@ export type FluidInputs = {
 }
 
 const MAX_SRC = 24
+const MAX_SEG = 16
 
 const hexToRgb01 = (hex: string): [number, number, number] => {
   const n = parseInt(hex.slice(1), 16)
@@ -208,25 +209,34 @@ uniform sampler2D uVel, uNoise;
 uniform vec3 uBase, uInk;
 uniform float uGain, uLo, uHi, uMix, uStep, uNoiseScale, uBands, uPhase, uPresenceGain;
 uniform float uAspect, uCoreSharp, uHalo, uHaloSharp;
-uniform vec2 uSrc[${MAX_SRC}];
-uniform int uSrcCount;
+uniform vec2 uSegA[${MAX_SEG}];
+uniform vec2 uSegB[${MAX_SEG}];
+uniform int uSegCount;
 uniform vec2 uPointer;
 uniform float uPointerOn;
 vec2 A(vec2 uv){ return vec2(uv.x * uAspect, uv.y); }
 float sampleNoise(vec2 p){ return texture2D(uNoise, fract(p * uNoiseScale)).r; }
 vec2 velAt(vec2 p){ return texture2D(uVel, clamp(p, 0.0, 1.0)).xy * 2.0 - 1.0; }
-float glowAt(vec2 a, vec2 c){
-  float d = distance(a, A(c));
+float falloff(float d){
   return exp(-d * d * uCoreSharp) + uHalo * exp(-d * d * uHaloSharp);
 }
+// 点ではなく線分への距離で測る（点だと芯を鋭くしたとき道筋が分断される）
+float distSeg(vec2 p, vec2 a, vec2 b){
+  vec2 ab = b - a;
+  float l2 = dot(ab, ab);
+  float t = l2 > 0.0 ? clamp(dot(p - a, ab) / l2, 0.0, 1.0) : 0.0;
+  return distance(p, a + ab * t);
+}
 float routeGlow(vec2 uv){
-  vec2 a = A(uv);
-  float g = 0.0;
-  for (int i = 0; i < ${MAX_SRC}; i++) {
-    if (i >= uSrcCount) break;
-    g += glowAt(a, uSrc[i]);
+  vec2 p = A(uv);
+  float best = 10.0;
+  for (int i = 0; i < ${MAX_SEG}; i++) {
+    if (i >= uSegCount) break;
+    best = min(best, distSeg(p, A(uSegA[i]), A(uSegB[i])));
   }
-  g += glowAt(a, uPointer) * uPointerOn;
+  float g = uSegCount > 0 ? falloff(best) : 0.0;
+  float dp = distance(p, A(uPointer));
+  g += falloff(dp) * uPointerOn;
   return g;
 }
 void main(){
@@ -287,6 +297,9 @@ export function makeSketch(config: FluidConfig, inputs: FluidInputs) {
     const srcPos: number[] = new Array(MAX_SRC * 2).fill(0)
     const srcCol: number[] = new Array(MAX_SRC * 3).fill(0)
     let srcCount = 0
+    const segA: number[] = new Array(MAX_SEG * 2).fill(0)
+    const segB: number[] = new Array(MAX_SEG * 2).fill(0)
+    let segCount = 0
 
     const computeSim = () => {
       const ar = p.width / p.height
@@ -307,6 +320,8 @@ export function makeSketch(config: FluidConfig, inputs: FluidInputs) {
           pts.push([0.5 + 0.4 * Math.cos(a), 0.5 + 0.4 * Math.sin(a), k])
         }
       } else {
+        // 経路（道筋）: 折れ線として作り、線分も作る（LIC のプレゼンスは線分距離で測る）
+        segCount = 0
         const routes = 2
         for (let a = 0; a < routes; a++) {
           const sx = Math.random()
@@ -314,9 +329,20 @@ export function makeSketch(config: FluidConfig, inputs: FluidInputs) {
           const dx = 0.58 - sx
           const dy = 0.5 - sy
           const steps = 6
+          const line: Array<[number, number]> = []
           for (let s = 0; s <= steps; s++) {
             const u = s / steps
-            pts.push([sx + dx * u, sy + dy * u, a])
+            const px = sx + dx * u
+            const py = sy + dy * u
+            line.push([px, py])
+            pts.push([px, py, a])
+          }
+          for (let s = 0; s < line.length - 1 && segCount < MAX_SEG; s++) {
+            segA[segCount * 2] = line[s][0]
+            segA[segCount * 2 + 1] = line[s][1]
+            segB[segCount * 2] = line[s + 1][0]
+            segB[segCount * 2 + 1] = line[s + 1][1]
+            segCount++
           }
         }
       }
@@ -404,8 +430,9 @@ export function makeSketch(config: FluidConfig, inputs: FluidInputs) {
         licShader.setUniform('uCoreSharp', routeCoreSharp)
         licShader.setUniform('uHalo', routeHalo)
         licShader.setUniform('uHaloSharp', routeHaloSharp)
-        licShader.setUniform('uSrc', srcPos)
-        licShader.setUniform('uSrcCount', inputs.routeOn ? srcCount : 0)
+        licShader.setUniform('uSegA', segA)
+        licShader.setUniform('uSegB', segB)
+        licShader.setUniform('uSegCount', inputs.routeOn ? segCount : 0)
         licShader.setUniform('uPointer', [inputs.px, 1 - inputs.py])
         licShader.setUniform('uPointerOn', inputs.active ? 1 : 0)
         p.plane(p.width, p.height)
