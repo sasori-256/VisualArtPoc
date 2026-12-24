@@ -24,3 +24,5 @@ dist-ssr
 *.sw?
 /.envrc
 /.devenv
+/.direnv/bin
+/_tmp_*

@@ -264,8 +264,10 @@ void main(){
   float stroke = smoothstep(uLo, uHi, licv);
   float presence = clamp(routeGlow(uv) * uPresenceGain, 0.0, 1.0);
   float val = clamp(presence * (1.0 - uMix + uMix * stroke) * uGain, 0.0, 1.0);
+  // 筆致の濃さで墨の明度も変える（濃淡が出る。alphaだけだと単色の膜に見える）
+  vec3 ink = uInk * (0.45 + 0.75 * stroke);
   // 透過出力: 墨のある所だけ不透明。下の光の川レイヤーが透ける。
-  gl_FragColor = vec4(uInk, val);
+  gl_FragColor = vec4(ink, val);
 }`
 
 export function makeSketch(config: FluidConfig, inputs: FluidInputs) {
@@ -360,10 +362,11 @@ export function makeSketch(config: FluidConfig, inputs: FluidInputs) {
 
     // 低周波のブロブ状ノイズ。小さいランダムを平滑拡大して作る（高周波ホワイトノイズだとLICが砂嵐になる）。
     const makeNoise = () => {
-      const small = p.createGraphics(40, 40)
+      const N = 40
+      const small = p.createGraphics(N, N)
       small.pixelDensity(1)
       small.loadPixels()
-      for (let i = 0; i < 40 * 40; i++) {
+      for (let i = 0; i < N * N; i++) {
         const v = Math.floor(Math.random() * 256)
         small.pixels[i * 4] = v
         small.pixels[i * 4 + 1] = v
